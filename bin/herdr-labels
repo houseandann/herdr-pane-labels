@@ -1,0 +1,121 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+usage() {
+  printf 'Usage: %s [--] [SPACE]\n' "${0##*/}"
+}
+
+case ${1-} in
+  -h|--help) usage; exit 0 ;;
+esac
+if [[ ${1-} == -- ]]; then
+  shift
+elif [[ ${1-} == -* ]]; then
+  usage >&2
+  exit 2
+fi
+if (( $# > 1 )); then
+  usage >&2
+  exit 2
+fi
+
+display_width() {
+  printf '%s\n' "$1" | wc -L
+}
+
+layout=$(herdr-app ls)
+if (( $# == 1 )); then
+  layout=$(jq --arg space "$1" '.spaces |= map(select(.name == $space))' <<< "$layout")
+  if ! jq -e '.spaces | length > 0' <<< "$layout" >/dev/null; then
+    printf 'No Space named "%s".\n' "$1" >&2
+    exit 1
+  fi
+fi
+
+requests=$(jq -c '
+  [.spaces[].machine] | unique
+  | select(length > 0)
+  | {jsonrpc: "2.0", id: 0, method: "terminal.list", params: {}},
+    (.[] | {jsonrpc: "2.0", id: (. // ""), method: "doc.get",
+            params: {name: "herdr-app", on: .}})
+' <<< "$layout")
+
+responses=
+if [[ -n $requests ]]; then
+  if responses=$(hc connect <<< "$requests"); then
+    jq -r '
+      select(.error) |
+      if .id == 0 then "Could not read terminal details"
+      else "Could not read pane names for \(if .id == "" then "this computer" else .id end)" end
+      + ". \(.error.message)"
+    ' <<< "$responses" >&2
+  else
+    printf '%s\n' 'Could not read pane names or terminal details from Herdr Core.' >&2
+    responses=
+  fi
+fi
+
+rows=$(
+  printf '%s\n' "$layout" "$responses" | jq -cs '
+    def custom_labels:
+      (. // {}) | to_entries | sort_by(.key)
+      | map(select(.key | IN("herdr.space", "herdr.tab", "herdr.seen", "herdr.pinned", "herdr.right-click", "where") | not)
+            | "\(.key)=\(.value)")
+      | if length > 0 then . else ["-"] end;
+
+    def display_name($terminal; $app; $address):
+      ($terminal.foreground.name // $terminal.argv[0] // "" | split("/") | last) as $program
+      | ($terminal.title // "") as $title
+      | if ($app // "") != "" then
+          $app | split("-") | map((.[0:1] | ascii_upcase) + .[1:]) | join(" ")
+        elif (["bash", "dash", "fish", "ksh", "nu", "sh", "tcsh", "zsh"] | index($program)) != null then $program
+        elif $title != "" and $title != $address and ($title | test("^t[0-9]+$") | not) then $title
+        elif $program != "" then $program
+        else "-" end;
+
+    .[0] as $layout
+    | ([.[1:][]
+        | select(.id | type == "string")
+        | (if .id == "" then "" else .id + "/" end) as $prefix
+        | .result.value.spaces[]?.tabs[]?.root
+        | recurse(.children[]?)
+        | select(.content.terminal? and (.title // "") != "")
+        | {key: ($prefix + .id), value: .title}]
+       | from_entries) as $names
+    | ([.[1:][] | select(.id == 0) | .result.terminals[]?
+        | {key: .address, value: .}]
+       | from_entries) as $terminals
+    | [{pane: ["Space", "Tab", "Terminal", "Pane"], labels: ["Labels"]},
+       ($layout.spaces[] as $space
+        | $space.tabs[] as $tab
+        | $tab.terminals[]
+        | $terminals[.terminal] as $terminal
+        | {pane: [$space.name, $tab.name, .terminal,
+                  ($names[.pane] // display_name($terminal; (.app // $terminal.status.app); .terminal))],
+           labels: ($terminal.labels | custom_labels)})]
+  '
+)
+
+prefix_rows=$(jq -r '.[].pane | @tsv' <<< "$rows" | column -t -s $'\t')
+label_rows=$(jq -r '.[].labels | @tsv' <<< "$rows")
+mapfile -t prefixes <<< "$prefix_rows"
+mapfile -t label_lists <<< "$label_rows"
+prefix_width=$(display_width "$prefix_rows")
+labels_column=$((prefix_width + 2))
+
+for i in "${!prefixes[@]}"; do
+  if (( i > 1 )); then
+    printf '\n'
+  fi
+  prefix=${prefixes[i]}
+  padding=$((labels_column - $(display_width "$prefix")))
+  IFS=$'\t' read -r -a labels <<< "${label_lists[i]}"
+  printf '%s%*s%s\n' "$prefix" "$padding" '' "${labels[0]}"
+  if (( i == 0 )); then
+    printf -v rule '%*s' "$((labels_column + ${#labels[0]}))" ''
+    printf '%s\n' "${rule// /-}"
+  fi
+  for label in "${labels[@]:1}"; do
+    printf '%*s%s\n' "$labels_column" '' "$label"
+  done
+done

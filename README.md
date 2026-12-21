@@ -1,0 +1,56 @@
+# Herdr Pane Labels
+
+Find Herdr panes by terminal label, jump to a matching pane, and edit its labels. Herdr Core stores the labels, so Herdr App and `hc` use the same data.
+
+![Herdr Pane Labels](preview.png)
+
+## Installation
+
+Tested on Linux with Herdr App 0.1.21 and Herdr Core 0.1.23. Installation requires `curl`, Bash, Git, `jq`, GNU coreutils, and GNU diffutils. The `herdr-labels` command also uses `hc` and util-linux `column`.
+
+Use this command for a first install or to enable the terminal context menu after an agent has added the mod. Open Herdr App and switch to the layout you want to use before running it.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/houseandann/herdr-pane-labels/main/install.sh | bash
+```
+
+The installer clones the package into `$XDG_DATA_HOME/herdr-pane-labels` or `~/.local/share/herdr-pane-labels` and reuses that checkout on subsequent runs. It keeps matching mod copies that are already in `~/.config/herdr-app/mods`, links missing mods, and stops if an existing copy contains different files. It links the `herdr-labels` command into `~/.local/bin` by default. Keep the checkout and add the command's install directory to your `PATH`. Set `HERDR_APP_HOME` or `HERDR_PANE_LABELS_BIN_DIR` to customize the install paths.
+
+The installer adds **Edit labels…** and **Find panes by label** to a copy of the active layout and switches to that copy. For example, it creates `main-pane-labels` from `main`. If a compatible copy exists, the installer switches to it. Select the original layout to use its original context menu. To install just the files while preserving the active layout or while Herdr App is closed, append `-s -- --no-menu` after `bash`.
+
+The editor invokes `hc get` and `hc label` through Herdr to read and write labels. Jumping to a result invokes `herdr-app do pane.focus`. The companion menu inherits worktree actions that can invoke Git in a local or remote space through Herdr.
+
+## Usage
+
+- Open **Herdr Pane Labels** from the command palette, or choose **Find panes by label** from the terminal context menu. The context menu entry shows **Current pane labels** at the top. Click a label there or in **Filter by label** to update **Matched panes**. You can also search by key, value, or `key=value`. Each result shows its pane's labels. Select the result to jump to that pane.
+- Select **Edit labels** in the search window or **Edit labels…** in a terminal pane's context menu. **Add** and **Remove** apply immediately. To change a value, remove the label and add the same key with the new value. **Cancel** closes the window and discards unsubmitted input. **Find panes by label** returns to the label browser.
+- Search includes custom labels by default. Select **Include built-in Herdr labels** to search and filter by built-in labels. You can also expand the built-in labels in the editor to view their read-only values.
+- When there are search results, wide windows show **Matched panes** and **Filter by label** side by side with independent scrolling. Narrow windows stack the sections.
+- Drag the **Find panes by label** or **Edit labels** title bar to move the window. Click outside it to continue using the terminal.
+
+## Shell diagnostics
+
+```sh
+herdr-labels               # List all spaces
+herdr-labels Demo          # Match a space by its full name
+herdr-labels 'My Space'    # Quote a name that contains spaces
+```
+
+The table shows **Space**, **Tab**, **Terminal**, **Pane**, and **Labels**. Remote terminals keep their full `machine/ID` address. The **Pane** column prefers a custom name and otherwise derives a name from the running program or terminal title reported by Core. The **Labels** column prints each custom label in full on its own line. A blank line separates panes.
+
+The table lists terminals assigned to panes in the app layout. To see the full label set for any terminal, run the following command.
+
+```sh
+hc get t11 --json | jq '.labels'
+```
+
+## Verification
+
+```sh
+herdr-app check ./mods/pane-labels
+herdr-app check ./mods/pane-labels-menu
+bash -n ./install.sh
+bash -n ./bin/herdr-labels
+```
+
+See [RECIPE.md](RECIPE.md) for the behavior, data sources, write semantics, and acceptance checks needed to rebuild Herdr Pane Labels.

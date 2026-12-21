@@ -1,0 +1,13 @@
+{
+  "title": "Herdr Pane Labels",
+  "place": "none",
+  "overlay": { "kind": "window", "width": 760, "height": 565 },
+  "palette": [
+    {
+      "title": "Herdr Pane Labels",
+      "command": "mod.open",
+      "args": { "name": "pane-labels" },
+      "words": "labels tags project role pane"
+    }
+  ]
+}
