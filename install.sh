@@ -15,6 +15,26 @@ die() {
   exit 1
 }
 
+confirm_cli_overwrite() {
+  local answer
+  {
+    printf 'Overwrite existing %s? [y/N] ' "$1" >&3
+    IFS= read -r answer <&3
+  } 2>/dev/null 3<>/dev/tty || return 1
+  case $answer in
+    [yY]|[yY][eE][sS]) return 0 ;;
+    *) return 1 ;;
+  esac
+}
+
+replace_cli_link() (
+  local staging
+  staging=$(mktemp -d "$bin_dir/.herdr-labels.XXXXXX")
+  trap 'rm -f -- "$staging/herdr-labels"; rmdir -- "$staging"' EXIT
+  ln -sT -- "$1" "$staging/herdr-labels"
+  mv -Tf -- "$staging/herdr-labels" "$2"
+)
+
 installer_args=("$@")
 enable_menu=true
 case ${1-} in
@@ -34,6 +54,8 @@ if [[ -z ${BASH_SOURCE[0]-} ]]; then
   if [[ -e $checkout || -L $checkout ]]; then
     [[ -d $checkout/.git && ! -L $checkout && $(git -C "$checkout" config --local --get remote.origin.url) == "$origin" ]] \
       || die "$checkout already exists outside this installer."
+    [[ $(git -C "$checkout" branch --show-current) == main ]] || die "$checkout must be on the main branch."
+    git -C "$checkout" pull --ff-only --no-rebase origin main
   else
     mkdir -p -- "$(dirname -- "$checkout")"
     git clone --depth 1 --branch main -- "$origin" "$checkout"
@@ -50,8 +72,12 @@ if "$enable_menu"; then
     || die 'Could not determine the active layout.'
 fi
 
-sources=("$repo/mods/pane-labels" "$repo/mods/pane-labels-menu" "$repo/bin/herdr-labels")
-destinations=("$app_home/mods/pane-labels" "$app_home/mods/pane-labels-menu" "$bin_dir/herdr-labels")
+sources=("$repo/mods/pane-labels" "$repo/mods/pane-labels-menu")
+destinations=("$app_home/mods/pane-labels" "$app_home/mods/pane-labels-menu")
+cli_source="$repo/bin/herdr-labels"
+cli_destination="$bin_dir/herdr-labels"
+[[ -f $cli_source && -x $cli_source ]] || die "Missing executable $cli_source"
+[[ ! -d $cli_destination || -L $cli_destination ]] || die "$cli_destination is a directory."
 
 for i in "${!sources[@]}"; do
   source=${sources[i]}
@@ -84,6 +110,20 @@ for i in "${!sources[@]}"; do
   fi
 done
 
+if [[ -L $cli_destination && $cli_source -ef $cli_destination ]]; then
+  printf 'Using %s\n' "$cli_destination"
+elif [[ -e $cli_destination || -L $cli_destination ]]; then
+  if confirm_cli_overwrite "$cli_destination"; then
+    replace_cli_link "$cli_source" "$cli_destination"
+    printf 'Replaced %s\n' "$cli_destination"
+  else
+    printf 'Keeping existing %s\n' "$cli_destination"
+  fi
+else
+  ln -sT -- "$cli_source" "$cli_destination"
+  printf 'Installed %s\n' "$cli_destination"
+fi
+
 for command_name in herdr-pane herdr-panes; do
   legacy="$bin_dir/$command_name"
   [[ -L $legacy ]] || continue
@@ -104,20 +144,32 @@ if jq -e '.terminal_menu == "pane-labels-menu"' "$layout_file" >/dev/null; then
   exit 0
 fi
 
-clone="$layout-pane-labels"
+clone_base="$layout-pane-labels"
+clone="$clone_base"
 clone_file="$app_home/layouts/$clone.json"
-if [[ -e $clone_file || -L $clone_file ]]; then
+suffix=2
+while [[ -e $clone_file || -L $clone_file ]]; do
   jq -e --arg base "$layout" '
     .cloned_from.name == $base and .terminal_menu == "pane-labels-menu"
   ' "$clone_file" >/dev/null || die "$clone_file already exists with different settings."
-  herdr-app do layout.switch "$(jq -nc --arg name "$clone" '{name: $name}')" >/dev/null
-else
-  herdr-app do layout.clone "$(jq -nc --arg name "$layout" --arg as "$clone" '{name: $name, as: $as}')" >/dev/null
-  temporary=$(mktemp "$clone_file.XXXXXX")
-  trap 'rm -f -- "$temporary"' EXIT
-  jq '.terminal_menu = "pane-labels-menu"' "$clone_file" > "$temporary"
-  mv -T -- "$temporary" "$clone_file"
-  trap - EXIT
-fi
+  if jq -r '.. | objects | .content? | objects | .mod | strings' "$clone_file" |
+    while IFS= read -r mod; do
+      [[ -f "$app_home/mods/$mod/mod.json" ]] || exit 1
+    done; then
+    herdr-app do layout.switch "$(jq -nc --arg name "$clone" '{name: $name}')" >/dev/null
+    printf 'Enabled Edit labels on layout %s.\n' "$clone"
+    exit 0
+  fi
+  clone="$clone_base-$suffix"
+  clone_file="$app_home/layouts/$clone.json"
+  suffix=$((suffix + 1))
+done
+
+herdr-app do layout.clone "$(jq -nc --arg name "$layout" --arg as "$clone" '{name: $name, as: $as}')" >/dev/null
+temporary=$(mktemp "$clone_file.XXXXXX")
+trap 'rm -f -- "$temporary"' EXIT
+jq '.terminal_menu = "pane-labels-menu"' "$clone_file" > "$temporary"
+mv -T -- "$temporary" "$clone_file"
+trap - EXIT
 
 printf 'Enabled Edit labels on layout %s.\n' "$clone"
