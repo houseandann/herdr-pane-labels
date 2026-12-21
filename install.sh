@@ -55,10 +55,12 @@ if [[ -z ${BASH_SOURCE[0]-} ]]; then
     [[ -d $checkout/.git && ! -L $checkout && $(git -C "$checkout" config --local --get remote.origin.url) == "$origin" ]] \
       || die "$checkout already exists outside this installer."
     [[ $(git -C "$checkout" branch --show-current) == main ]] || die "$checkout must be on the main branch."
-    git -C "$checkout" pull --ff-only --no-rebase origin main
+    printf '%s\n' 'Updating Herdr Pane Labels...'
+    git -C "$checkout" pull --quiet --ff-only --no-rebase origin main
   else
     mkdir -p -- "$(dirname -- "$checkout")"
-    git clone --depth 1 --branch main -- "$origin" "$checkout"
+    printf '%s\n' 'Downloading Herdr Pane Labels...'
+    git clone --quiet --depth 1 --branch main -- "$origin" "$checkout"
   fi
   exec bash "$checkout/install.sh" "${installer_args[@]}"
 fi
