@@ -6,9 +6,9 @@ Find Herdr panes by terminal label, jump to a matching pane, and edit its labels
 
 ## Installation
 
-**Platform support:** The installer and CLI currently support Linux only. macOS support is in development.
+**Platform support:** The installer and CLI use tools available on Linux and macOS. End-to-end testing has been completed on Linux. Native macOS verification is pending.
 
-Tested on Linux with Herdr App 0.1.21 and Herdr Core 0.1.23. Installation requires `curl`, Bash, Git, `jq`, GNU coreutils, and GNU diffutils. The `herdr-labels` command also uses `hc` and util-linux `column`.
+The reference environment uses Herdr App 0.1.21 and Herdr Core 0.1.23. Make `herdr-app` and `hc` available on your `PATH`. Installation uses Bash 3.2 or newer, `curl`, `tar`, and `jq`. The `herdr-labels` command also uses `column`, which macOS includes and Linux distributions may package separately.
 
 Use this command for a first install or to enable the terminal context menu after an agent has added the mod. Open Herdr App and switch to the layout you want to use before running it.
 
@@ -16,9 +16,9 @@ Use this command for a first install or to enable the terminal context menu afte
 curl -fsSL https://raw.githubusercontent.com/houseandann/herdr-pane-labels/main/install.sh | bash
 ```
 
-The installer clones the package into `$XDG_DATA_HOME/herdr-pane-labels` or `~/.local/share/herdr-pane-labels` and updates that checkout on subsequent runs with a fast-forward pull. It keeps matching copies of the mods and stops if existing mod files differ. The default locations are `~/.config/herdr-app/mods` for mods and `~/.local/bin` for `herdr-labels`. Keep the checkout and add the command's install directory to your `PATH`. Set `HERDR_APP_HOME` or `HERDR_PANE_LABELS_BIN_DIR` to customize the install paths.
+The installer downloads the `main` source archive from GitHub and stores it in `$XDG_DATA_HOME/herdr-pane-labels` or `~/.local/share/herdr-pane-labels`. Run the same command to update. Reserve that directory for the installer because updates replace its contents and restore them if installation fails. The installer keeps matching copies of the mods and stops if existing mod files differ. The default locations are `~/.config/herdr-app/mods` for mods and `~/.local/bin` for `herdr-labels`. Keep the package directory and add the command's install directory to your `PATH`. Set `HERDR_APP_HOME` or `HERDR_PANE_LABELS_BIN_DIR` to customize the install paths.
 
-If `herdr-labels` already exists, the installer asks before replacing it. Answer `y` to replace it with a link to this checkout. Press Enter or answer `n` to keep it and continue installing the mods and terminal context menu. Runs without an interactive terminal also keep the existing command. A link that already points to this checkout is reused automatically.
+If `herdr-labels` already exists, the installer asks before replacing it. Answer `y` to replace it with a link to the installed package. Press Enter or answer `n` to keep it and continue installing the mods and terminal context menu. Runs without an interactive terminal also keep the existing command. A link that already points to the installed package is reused automatically.
 
 The installer adds **Edit labels…** and **Find panes by label** to a copy of the active layout and switches to that copy. For example, it creates `main-pane-labels` from `main`. If a compatible copy exists, the installer switches to it. If an older copy references a mod you have removed, the installer preserves that copy and uses a numbered copy with the required mods available. Select the original layout to use its original context menu. To install just the files while preserving the active layout or while Herdr App is closed, append `-s -- --no-menu` after `bash`.
 

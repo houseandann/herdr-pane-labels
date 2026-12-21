@@ -19,10 +19,6 @@ if (( $# > 1 )); then
   exit 2
 fi
 
-display_width() {
-  printf '%s\n' "$1" | wc -L
-}
-
 layout=$(herdr-app ls)
 if (( $# == 1 )); then
   layout=$(jq --arg space "$1" '.spaces |= map(select(.name == $space))' <<< "$layout")
@@ -96,26 +92,34 @@ rows=$(
   '
 )
 
-prefix_rows=$(jq -r '.[].pane | @tsv' <<< "$rows" | column -t -s $'\t')
+# An ASCII ruler row measures the label column after column aligns the pane
+# fields by display width. Give empty fields a space for BSD column.
+prefix_rows=$(
+  jq -r '
+    (["x", "x", "x", "x", "x"],
+     (.[].pane | map(if . == "" or . == null then " " else . end) | . + ["x"]))
+    | @tsv
+  ' <<< "$rows" | column -t -s $'\t'
+)
 label_rows=$(jq -r '.[].labels | @tsv' <<< "$rows")
-mapfile -t prefixes <<< "$prefix_rows"
-mapfile -t label_lists <<< "$label_rows"
-prefix_width=$(display_width "$prefix_rows")
-labels_column=$((prefix_width + 2))
 
-for i in "${!prefixes[@]}"; do
-  if (( i > 1 )); then
-    printf '\n'
-  fi
-  prefix=${prefixes[i]}
-  padding=$((labels_column - $(display_width "$prefix")))
-  IFS=$'\t' read -r -a labels <<< "${label_lists[i]}"
-  printf '%s%*s%s\n' "$prefix" "$padding" '' "${labels[0]}"
-  if (( i == 0 )); then
-    printf -v rule '%*s' "$((labels_column + ${#labels[0]}))" ''
-    printf '%s\n' "${rule// /-}"
-  fi
-  for label in "${labels[@]:1}"; do
-    printf '%*s%s\n' "$labels_column" '' "$label"
+{
+  IFS= read -r ruler
+  labels_column=$((${#ruler} - 1))
+  row=0
+  while IFS= read -r prefix; do
+    IFS=$'\t' read -r -a labels <&3
+    if (( row > 1 )); then
+      printf '\n'
+    fi
+    printf '%s%s\n' "${prefix%x}" "${labels[0]}"
+    if (( row == 0 )); then
+      printf -v rule '%*s' "$((labels_column + ${#labels[0]}))" ''
+      printf '%s\n' "${rule// /-}"
+    fi
+    for ((i = 1; i < ${#labels[@]}; i++)); do
+      printf '%*s%s\n' "$labels_column" '' "${labels[i]}"
+    done
+    row=$((row + 1))
   done
-done
+} <<< "$prefix_rows" 3<<< "$label_rows"
