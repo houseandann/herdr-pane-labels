@@ -18,7 +18,11 @@ async function checkout(folder, on) {
   const top = await exec("git", ["rev-parse", "--show-toplevel"], { cwd: folder, on });
   const common = await exec("git", ["rev-parse", "--path-format=absolute", "--git-common-dir"], { cwd: folder, on });
   if (top.code !== 0 || common.code !== 0) return null;
-  return common.stdout.trim() === `${top.stdout.trim()}/.git` ? "main" : "linked";
+  const norm = (path) => path.trim().replace(/\\/g, "/").replace(/\/+$/, "");
+  const expected = `${norm(top.stdout)}/.git`;
+  const actual = norm(common.stdout);
+  const isWin = window()?.platform === "windows";
+  return (isWin ? actual.toLowerCase() === expected.toLowerCase() : actual === expected) ? "main" : "linked";
 }
 
 function items(p, git) {
@@ -93,10 +97,11 @@ function menuIcon(command, args) {
   return `mods/workspace-chrome/${name}.svg`;
 }
 
-function formatShortcut(keys, mac) {
+function formatShortcut(keys, platform) {
+  const mac = platform === "macos";
   const labels = mac
     ? { control: "⌃", alt: "⌥", shift: "⇧", platform: "⌘", function: "Fn" }
-    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: "Super", function: "Fn" };
+    : { control: "Ctrl", alt: "Alt", shift: "⇧", platform: platform === "windows" ? "Win" : "Super", function: "Fn" };
   const modifier = new Map([
     ["ctrl", "control"], ["alt", "alt"], ["shift", "shift"], ["fn", "function"],
     ["cmd", "platform"], ["super", "platform"], ["win", "platform"],
@@ -145,7 +150,7 @@ function shortcut(name, args) {
   // `pane.split:right` binds pane.split with { direction: "right" }.
   const value = args && Object.values(args)[0];
   const k = keys().find((b) => b.section === "global" && (b.action === name || b.action === `${name}:${value}`));
-  return formatShortcut(k?.keys, window()?.platform === "macos");
+  return formatShortcut(k?.keys, window()?.platform);
 }
 
 export default class Menu extends View {

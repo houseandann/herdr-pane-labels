@@ -6,17 +6,27 @@ Find Herdr panes by terminal label, jump to a matching pane, and edit its labels
 
 ## Installation
 
-**Platform support:** The installer and CLI use tools available on Linux and macOS. End-to-end testing has been completed on Linux. Native macOS verification is pending.
+**Platform support:** The installer and CLI support Linux, macOS, and Windows. End-to-end testing has been completed on Linux. Native macOS and Windows verification is pending.
 
-The reference environment uses Herdr App 0.1.21 and Herdr Core 0.1.23. Make `herdr-app` and `hc` available on your `PATH`. Installation uses Bash 3.2 or newer, `curl`, `tar`, and `jq`. The `herdr-labels` command also uses `column`, which macOS includes and Linux distributions may package separately.
+The reference environment uses Herdr App 0.1.21 and Herdr Core 0.1.23. Make `herdr-app` and `hc` available on your `PATH`. On Linux and macOS, installation uses Bash 3.2 or newer, `curl`, `tar`, and `jq`, and `herdr-labels` also uses `column`. On Windows, installation and `herdr-labels` use built-in PowerShell (`install.ps1`, `bin/herdr-labels.ps1`, and `bin/herdr-labels.cmd`).
 
 Use this command for a first install or to enable the terminal context menu after an agent has added the mod. Open Herdr App and switch to the layout you want to use before running it.
+
+**Linux / macOS:**
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/houseandann/herdr-pane-labels/main/install.sh | bash
 ```
 
-The installer downloads the `main` source archive from GitHub and stores it in `$XDG_DATA_HOME/herdr-pane-labels` or `~/.local/share/herdr-pane-labels`. Run the same command to update. Reserve that directory for the installer because updates replace its contents and restore them if installation fails. The installer keeps matching copies of the mods and stops if existing mod files differ. The default locations are `~/.config/herdr-app/mods` for mods and `~/.local/bin` for `herdr-labels`. Keep the package directory and add the command's install directory to your `PATH`. Set `HERDR_APP_HOME` or `HERDR_PANE_LABELS_BIN_DIR` to customize the install paths.
+**Windows (PowerShell):**
+
+```powershell
+irm https://raw.githubusercontent.com/houseandann/herdr-pane-labels/main/install.ps1 | iex
+```
+
+To install on Windows without modifying the active layout (or while Herdr App is closed), clone or download the repository and run `.\install.ps1 --no-menu`.
+
+The installer downloads the `main` source archive from GitHub and stores it in `$XDG_DATA_HOME/herdr-pane-labels` or `~/.local/share/herdr-pane-labels` on Linux/macOS (`%LOCALAPPDATA%\herdr-pane-labels` on Windows). Run the same command to update. Reserve that directory for the installer because updates replace its contents and restore them if installation fails. The installer keeps matching copies of the mods and stops if existing mod files differ. The default locations are `~/.config/herdr-app/mods` (`%USERPROFILE%\.config\herdr-app\mods` on Windows) for mods and `~/.local/bin` (`%USERPROFILE%\.local\bin` on Windows) for `herdr-labels`. Keep the package directory and add the command's install directory to your `PATH`. Set `HERDR_APP_HOME` or `HERDR_PANE_LABELS_BIN_DIR` to customize the install paths.
 
 If `herdr-labels` already exists, the installer asks before replacing it. Answer `y` to replace it with a link to the installed package. Press Enter or answer `n` to keep it and continue installing the mods and terminal context menu. Runs without an interactive terminal also keep the existing command. A link that already points to the installed package is reused automatically.
 
@@ -50,11 +60,22 @@ hc get t11 --json | jq '.labels'
 
 ## Verification
 
+**Linux / macOS:**
+
 ```sh
 herdr-app check ./mods/pane-labels
 herdr-app check ./mods/pane-labels-menu
 bash -n ./install.sh
 bash -n ./bin/herdr-labels
+```
+
+**Windows (PowerShell):**
+
+```powershell
+herdr-app check .\mods\pane-labels
+herdr-app check .\mods\pane-labels-menu
+.\install.ps1 --help
+.\bin\herdr-labels.cmd --help
 ```
 
 See [RECIPE.md](RECIPE.md) for the behavior, data sources, write semantics, and acceptance checks needed to rebuild Herdr Pane Labels.
